@@ -1,348 +1,141 @@
 const nodemailer = require("nodemailer");
 
-// ============================================================
-// SMTP TRANSPORTER
-// ============================================================
+const APP_NAME = "E7M";
+const WEBSITE_URL = "https://e7gzly.elmoparmg.com";
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
   port: Number(process.env.SMTP_PORT || 587),
-
   secure: String(process.env.SMTP_PORT) === "465",
-
   auth: {
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS,
   },
 });
 
-// ============================================================
-// VERIFY SMTP CONNECTION
-// ============================================================
-
 const verifyEmailConnection = async () => {
   try {
     await transporter.verify();
-
     console.log("✅ SMTP email service connected");
   } catch (error) {
     console.error("❌ SMTP CONNECTION ERROR:", error.message);
   }
 };
 
-// ============================================================
-// SEND PASSWORD RESET EMAIL
-// ============================================================
+const escapeHtml = (value) =>
+  String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const sendAccountEmail = async ({
+  to,
+  subject,
+  introduction,
+  actionText,
+  actionHtml,
+  expiry,
+  ignoreMessage,
+  reason,
+}) => {
+  const websiteUrl = process.env.APP_WEBSITE_URL?.trim() || WEBSITE_URL;
+
+  const text = [
+    "Hello,",
+    "",
+    introduction,
+    "",
+    actionText,
+    "",
+    expiry,
+    ignoreMessage,
+    "",
+    reason,
+    `${APP_NAME}: ${websiteUrl}`,
+  ].join("\n");
+
+  const html = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f7fb;font-family:Arial,sans-serif;">
+  <main style="max-width:600px;margin:40px auto;background:#fff;border-radius:12px;padding:35px;box-sizing:border-box;">
+    <h2 style="color:#123c88;">${escapeHtml(subject)}</h2>
+    <p style="color:#444;line-height:1.6;">${escapeHtml(introduction)}</p>
+
+    ${actionHtml}
+
+    <p style="color:#555;">${escapeHtml(expiry)}</p>
+    <p style="color:#555;">${escapeHtml(ignoreMessage)}</p>
+
+    <hr style="border:0;border-top:1px solid #eee;margin:30px 0;">
+    <footer style="color:#555;font-size:13px;line-height:1.6;">
+      <p>${escapeHtml(reason)}</p>
+      <p>
+        <a href="${escapeHtml(websiteUrl)}" style="color:#123c88;">
+          ${APP_NAME}
+        </a>
+      </p>
+    </footer>
+  </main>
+</body>
+</html>`;
+
+  return transporter.sendMail({
+    from: `"${APP_NAME}" <${process.env.SMTP_FROM}>`,
+    to,
+    replyTo: process.env.SMTP_REPLY_TO?.trim() || process.env.SMTP_FROM,
+    subject,
+    text,
+    html,
+  });
+};
 
 const sendPasswordResetEmail = async ({ to, resetUrl }) => {
-  try {
-    console.log("📧 START SENDING PASSWORD RESET EMAIL");
-    console.log("📧 FROM:", process.env.SMTP_FROM);
-    console.log("📧 TO:", to);
-    console.log("📧 RESET URL:", resetUrl);
+  const expiresIn = process.env.PASSWORD_RESET_EXPIRES_MINUTES || 30;
 
-    const mailOptions = {
-      from: `"E7M" <${process.env.SMTP_FROM}>`,
-
-      to,
-
-      subject: "Reset Your E7M Password",
-
-      text: `
-Hello,
-
-We received a request to reset your E7M account password.
-
-Use the following link to reset your password:
-
-${resetUrl}
-
-This link will expire in ${
-        process.env.PASSWORD_RESET_EXPIRES_MINUTES || 30
-      } minutes.
-
-If you did not request a password reset, you can safely ignore this email.
-
-Regards,
-E7M Team
-`,
-
-      html: `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <title>Reset Your E7M Password</title>
-</head>
-
-<body
-  style="
-    margin:0;
-    padding:0;
-    background:#f4f7fb;
-    font-family:Arial,sans-serif;
-  "
->
-
-  <div
-    style="
-      max-width:600px;
-      margin:40px auto;
-      background:#ffffff;
-      border-radius:12px;
-      padding:35px;
-      box-sizing:border-box;
-    "
-  >
-
-    <h2 style="color:#123C88;">
-      Reset Your E7M Password
-    </h2>
-
-    <p style="color:#444;font-size:16px;line-height:1.6;">
-      We received a request to reset your E7M account password.
-    </p>
-
-    <p style="color:#444;font-size:16px;line-height:1.6;">
-      Click the button below to create a new password.
-    </p>
-
-    <div style="margin:30px 0;">
-
-      <a
-        href="${resetUrl}"
-        style="
-          display:inline-block;
-          padding:14px 28px;
-          background:#38A935;
-          color:#ffffff;
-          text-decoration:none;
-          border-radius:8px;
-          font-weight:bold;
-        "
-      >
-        Reset Password
-      </a>
-
-    </div>
-
-    <p style="color:#777;font-size:14px;">
-      This link will expire in ${
-        process.env.PASSWORD_RESET_EXPIRES_MINUTES || 30
-      } minutes.
-    </p>
-
-    <p style="color:#777;font-size:14px;">
-      If you did not request a password reset, you can safely ignore this email.
-    </p>
-
-    <hr
-      style="
-        border:none;
-        border-top:1px solid #eeeeee;
-        margin:30px 0;
-      "
-    >
-
-    <p style="color:#999;font-size:13px;">
-      E7M Team
-    </p>
-
-  </div>
-
-</body>
-</html>
-`,
-    };
-
-    const info = await transporter.sendMail(mailOptions);
-
-    console.log("✅ PASSWORD RESET EMAIL SENT");
-    console.log("📧 MESSAGE ID:", info.messageId);
-    console.log("📧 RESPONSE:", info.response);
-
-    return info;
-  } catch (error) {
-    console.error("❌ PASSWORD RESET EMAIL ERROR:", error);
-
-    throw error;
-  }
+  return sendAccountEmail({
+    to,
+    subject: "Reset Your E7M Password",
+    introduction: "We received a request to reset your E7M account password.",
+    actionText: `Reset your password: ${resetUrl}`,
+    actionHtml: `
+      <p style="margin:30px 0;">
+        <a href="${escapeHtml(resetUrl)}"
+           style="display:inline-block;padding:14px 28px;background:#38a935;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;">
+          Reset Password
+        </a>
+      </p>`,
+    expiry: `This link will expire in ${expiresIn} minutes.`,
+    ignoreMessage: "If you did not request a password reset, you can ignore this email.",
+    reason: "You received this email because a password reset was requested for your E7M account.",
+  });
 };
-
-// ============================================================
-// SEND EMAIL VERIFICATION OTP
-// ============================================================
 
 const sendEmailVerificationOtp = async ({ to, otp }) => {
-  try {
-    console.log("📧 START SENDING EMAIL VERIFICATION OTP");
-    console.log("📧 FROM:", process.env.SMTP_FROM);
-    console.log("📧 TO:", to);
-    console.log("📧 OTP:", otp);
+  const code = String(otp).replace(/\s+/g, "");
+  const expiresIn = process.env.EMAIL_VERIFICATION_OTP_EXPIRES_MINUTES || 10;
 
-    const mailOptions = {
-      from: `"E7M" <${process.env.SMTP_FROM}>`,
-
-      to,
-
-      subject: "Verify Your E7M Email",
-
-      text: `
-Hello,
-
-Your E7M verification code is:
-
-${otp}
-
-This code will expire in ${
-        process.env.EMAIL_VERIFICATION_OTP_EXPIRES_MINUTES || 10
-      } minutes.
-
-If you did not create an E7M account, you can safely ignore this email.
-
-Regards,
-E7M Team
-`,
-
-      html: `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <title>Verify Your E7M Email</title>
-</head>
-
-<body
-  style="
-    margin:0;
-    padding:0;
-    background:#f4f7fb;
-    font-family:Arial,sans-serif;
-  "
->
-
-  <div
-    style="
-      max-width:600px;
-      margin:40px auto;
-      background:#ffffff;
-      border-radius:12px;
-      padding:35px;
-      box-sizing:border-box;
-    "
-  >
-
-    <h2 style="color:#123C88;">
-      Verify Your E7M Email
-    </h2>
-
-    <p
-      style="
-        color:#444;
-        font-size:16px;
-        line-height:1.6;
-      "
-    >
-      Thank you for creating an E7M account.
-    </p>
-
-    <p
-      style="
-        color:#444;
-        font-size:16px;
-        line-height:1.6;
-      "
-    >
-      Use the verification code below to verify your email address:
-    </p>
-
-    <div
-      style="
-        margin:30px 0;
-        text-align:center;
-      "
-    >
-
-      <div
-        style="
-          display:inline-block;
-          padding:18px 35px;
-          background:#38A935;
-          color:#ffffff;
-          border-radius:10px;
-          font-size:30px;
-          font-weight:bold;
-          letter-spacing:8px;
-        "
-      >
-        ${otp}
-      </div>
-
-    </div>
-
-    <p
-      style="
-        color:#777;
-        font-size:14px;
-        line-height:1.6;
-      "
-    >
-      This verification code will expire in ${
-        process.env.EMAIL_VERIFICATION_OTP_EXPIRES_MINUTES || 10
-      } minutes.
-    </p>
-
-    <p
-      style="
-        color:#777;
-        font-size:14px;
-        line-height:1.6;
-      "
-    >
-      If you did not create an E7M account, you can safely ignore this email.
-    </p>
-
-    <hr
-      style="
-        border:none;
-        border-top:1px solid #eeeeee;
-        margin:30px 0;
-      "
-    >
-
-    <p
-      style="
-        color:#999;
-        font-size:13px;
-      "
-    >
-      E7M Team
-    </p>
-
-  </div>
-
-</body>
-</html>
-`,
-    };
-
-    const info = await transporter.sendMail(mailOptions);
-
-    console.log("✅ EMAIL VERIFICATION OTP SENT");
-    console.log("📧 MESSAGE ID:", info.messageId);
-    console.log("📧 RESPONSE:", info.response);
-
-    return info;
-  } catch (error) {
-    console.error("❌ EMAIL VERIFICATION OTP ERROR:", error);
-
-    throw error;
-  }
+  return sendAccountEmail({
+    to,
+    subject: "Verify Your E7M Email",
+    introduction: "Enter the code below to verify your email address.",
+    actionText: code,
+    actionHtml: `
+      <p style="margin:30px 0;text-align:center;">
+        <span dir="ltr"
+              style="display:inline-block;padding:18px 35px;background:#38a935;color:#fff;border-radius:10px;font-size:30px;font-weight:bold;letter-spacing:normal;white-space:nowrap;">${escapeHtml(code)}</span>
+      </p>`,
+    expiry: `This code will expire in ${expiresIn} minutes.`,
+    ignoreMessage: "If you did not request email verification, you can ignore this email.",
+    reason: "You received this email because this address was used to request email verification for an E7M account.",
+  });
 };
-
-// ============================================================
-// EXPORTS
-// ============================================================
 
 module.exports = {
   transporter,
